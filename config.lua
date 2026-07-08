@@ -4,7 +4,7 @@
 local config = {}
 
 -- Device mode: "MASTER" or "SLAVE"
-config.MODE = "SLAVE"
+config.MODE = "MASTER"
 
 -- LED configuration
 config.LEDS_PER_COLOR = 7
@@ -36,7 +36,7 @@ config.TIMING = {
 -- WiFi Configuration (AP+STA mode for mesh)
 config.WIFI = {
     SSID = "semafor_mesh",
-    PASSWORD = "trafficlight123",
+    PASSWORD = "",  -- Empty password for open network
     -- Static IP configuration
     STATIC_IP = {
         MASTER = "192.168.4.1",

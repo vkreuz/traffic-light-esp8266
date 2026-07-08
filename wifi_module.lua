@@ -18,11 +18,20 @@ function wifi_module.init()
     wifi.setmode(wifi.STATIONAP)
     
     -- Configure AP
-    wifi.ap.config({
-        ssid = config.WIFI.SSID,
-        pwd = config.WIFI.PASSWORD,
-        auth = wifi.WPA_PSK
-    })
+    if config.WIFI.PASSWORD == "" then
+        -- Open network
+        wifi.ap.config({
+            ssid = config.WIFI.SSID,
+            auth = wifi.OPEN
+        })
+    else
+        -- Secured network
+        wifi.ap.config({
+            ssid = config.WIFI.SSID,
+            pwd = config.WIFI.PASSWORD,
+            auth = wifi.WPA_PSK
+        })
+    end
     
     -- Configure static IP based on mode
     local static_ip = config.MODE == "MASTER" and config.WIFI.STATIC_IP.MASTER or config.WIFI.STATIC_IP.SLAVE
@@ -33,11 +42,20 @@ function wifi_module.init()
     })
     
     -- Connect to AP (mesh network)
-    wifi.sta.config({
-        ssid = config.WIFI.SSID,
-        pwd = config.WIFI.PASSWORD,
-        auto = true
-    })
+    if config.WIFI.PASSWORD == "" then
+        -- Open network
+        wifi.sta.config({
+            ssid = config.WIFI.SSID,
+            auto = true
+        })
+    else
+        -- Secured network
+        wifi.sta.config({
+            ssid = config.WIFI.SSID,
+            pwd = config.WIFI.PASSWORD,
+            auto = true
+        })
+    end
     
     -- Wait for connection
     local connection_timer = tmr:create()
