@@ -9,13 +9,14 @@ local current_state = "GREEN"
 local timer = nil
 local flash_timer = nil
 local is_flashing = false
+local keepalive_timer = nil
 
--- Master control loop states (simple RED/GREEN with BOTH_RED)
-local master_control_loop = {
-    {state = "GREEN", duration = config.TIMING.GREEN},
-    {state = "RED", duration = config.TIMING.BOTH_RED},   -- BOTH_RED clearing
-    {state = "RED", duration = config.TIMING.RED},
-    {state = "RED", duration = config.TIMING.BOTH_RED}    -- BOTH_RED clearing
+-- Unified control loop for both master and slave
+local control_loop = {
+    {master = "GREEN", slave = "RED", duration = config.TIMING.GREEN},
+    {master = "RED", slave = "RED", duration = config.TIMING.BOTH_RED},
+    {master = "RED", slave = "GREEN", duration = config.TIMING.RED},
+    {master = "RED", slave = "RED", duration = config.TIMING.BOTH_RED}
 }
 local control_index = 1
 
@@ -67,17 +68,17 @@ end
 
 -- Unified transition function (used by both master and slave)
 -- target_state: "RED" or "GREEN"
--- is_local: true if called locally (master), false if from network (slave)
-local function transition_to_state(target_state, is_local)
+local function transition_to_state(target_state)
     -- Stop any existing timer
     if timer then
         timer:stop()
         timer = nil
     end
     
-    -- If this is master, send command to slave immediately when starting transition
-    if is_local and wifi_module.get_mode() == "MASTER" then
-        wifi_module.send_command(target_state)
+    -- Skip if already in target state (not in intermediate state)
+    if current_state == target_state then
+        display_state(current_state)
+        return
     end
     
     -- Determine transition based on target state
@@ -108,29 +109,37 @@ local function transition_to_state(target_state, is_local)
     end
 end
 
--- Master control loop - advances to next control state
+-- Control loop - advances to next control state
 local function next_control_state()
     control_index = control_index + 1
-    if control_index > #master_control_loop then
+    if control_index > #control_loop then
         control_index = 1
     end
     
-    local control = master_control_loop[control_index]
+    local control = control_loop[control_index]
     
-    -- Only transition if target state actually changes
-    local prev_control = master_control_loop[control_index - 1] or master_control_loop[#master_control_loop]
-    if control.state ~= prev_control.state then
-        -- State changed - transition and send command
-        transition_to_state(control.state, true)
-    else
-        -- State same - just set the state directly without transition
-        current_state = control.state
-        display_state(current_state)
+    -- Transition master locally
+    transition_to_state(control.master)
+    
+    -- Send slave state to slave device
+    if wifi_module.get_mode() == "MASTER" then
+        wifi_module.send_command(control.slave)
     end
     
     -- Schedule next control state
     local control_timer = tmr:create()
     control_timer:alarm(control.duration, tmr.ALARM_SINGLE, next_control_state)
+end
+
+-- Send keep-alive with current state (master only)
+local function send_keepalive()
+    if wifi_module.get_mode() == "MASTER" then
+        -- Send the slave's target state from current control loop phase
+        local control = control_loop[control_index]
+        if control then
+            wifi_module.send_command(control.slave)
+        end
+    end
 end
 
 -- Stop the traffic light
@@ -142,6 +151,10 @@ function traffic_light.stop()
     if flash_timer then
         flash_timer:stop()
         flash_timer = nil
+    end
+    if keepalive_timer then
+        keepalive_timer:stop()
+        keepalive_timer = nil
     end
     is_flashing = false
     all_off()
@@ -187,12 +200,29 @@ end
 local function handle_command(command)
     stop_flashing()
     
-    -- Parse command: "RED" or "GREEN"
-    local target_state = command:match("^(RED|GREEN)$")
-    if target_state then
-        print("Received command: " .. target_state)
-        -- Use unified transition function (is_local = false for slave)
-        transition_to_state(target_state, false)
+    -- Strip whitespace
+    local stripped = command:match("^%s*(.-)%s*$")
+    
+    -- Direct string comparison
+    local slave_state = nil
+    if stripped == "RED" or stripped == "GREEN" then
+        slave_state = stripped
+    end
+    
+    if slave_state then
+        -- Ignore if already in this state (keep-alive)
+        if current_state == slave_state then
+            return
+        end
+        
+        -- Ignore if already transitioning to this state (e.g., in AMBER going to RED)
+        if (slave_state == "RED" and current_state == "AMBER") or
+           (slave_state == "GREEN" and current_state == "RED_AMBER") then
+            return
+        end
+        
+        -- Use unified transition function
+        transition_to_state(slave_state)
     end
 end
 
@@ -224,14 +254,13 @@ function traffic_light.init()
         local timeout_timer = tmr:create()
         timeout_timer:alarm(1000, tmr.ALARM_AUTO, check_slave_timeout)
     else
-        -- Master starts control loop with GREEN
-        control_index = 1
-        local control = master_control_loop[control_index]
-        transition_to_state(control.state, true)
+        -- Master starts control loop
+        control_index = 0  -- Will increment to 1 in next_control_state
+        next_control_state()
         
-        -- Start master control loop
-        local control_timer = tmr:create()
-        control_timer:alarm(control.duration, tmr.ALARM_SINGLE, next_control_state)
+        -- Start keep-alive timer (send current state every 2 seconds)
+        keepalive_timer = tmr:create()
+        keepalive_timer:alarm(2000, tmr.ALARM_AUTO, send_keepalive)
     end
     
     print("Traffic Light initialized as " .. wifi_module.get_mode())

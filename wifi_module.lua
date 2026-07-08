@@ -70,7 +70,8 @@ function wifi_module.setup_udp()
         end)
         print("Slave listening on port " .. config.WIFI.PORT)
     else
-        -- Master doesn't create persistent socket, will create new for each send
+        -- Master creates UDP socket for sending (reuse for all commands)
+        udp_socket = net.createUDPSocket()
         print("Master ready to send commands to " .. config.WIFI.PEER_IP.MASTER)
     end
 end
@@ -82,18 +83,15 @@ function wifi_module.send_command(command)
         return false
     end
     
-    -- Create new UDP socket for each send (avoids connection issues)
-    local socket = net.createConnection(net.UDP)
-    socket:on("sent", function(s)
-        s:close()
-    end)
-    socket:on("connection", function(s)
-        s:send(command)
-    end)
-    socket:connect(config.WIFI.PORT, config.WIFI.PEER_IP.MASTER)
-    
-    print("Sent command: " .. command)
-    return true
+    -- Reuse existing UDP socket
+    if udp_socket then
+        udp_socket:send(config.WIFI.PORT, config.WIFI.PEER_IP.MASTER, command)
+        print("Sent command: " .. command)
+        return true
+    else
+        print("UDP socket not initialized")
+        return false
+    end
 end
 
 -- Check for slave timeout (no commands from master)

@@ -30,7 +30,7 @@ config.TIMING = {
     RED = 5000,       -- 5 seconds
     RED_AMBER = 1000, -- 1 second
     BOTH_RED = 2000,  -- 2 seconds (both directions red - clearing time)
-    SLAVE_TIMEOUT = 3000 -- Slave flashes amber if no command for 3 seconds
+    SLAVE_TIMEOUT = 4000 -- Slave flashes amber if no command for 4 seconds
 }
 
 -- WiFi Configuration (AP+STA mode for mesh)
