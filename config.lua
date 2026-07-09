@@ -25,12 +25,13 @@ config.COLORS = {
 
 -- Timing constants (in milliseconds)
 config.TIMING = {
-    GREEN = 5000,      -- 5 seconds
-    AMBER = 2000,     -- 2 seconds
-    RED = 5000,       -- 5 seconds
-    RED_AMBER = 1000, -- 1 second
-    BOTH_RED = 2000,  -- 2 seconds (both directions red - clearing time)
-    SLAVE_TIMEOUT = 4000 -- Slave flashes amber if no command for 4 seconds
+    MASTER_GREEN = 5000,
+    MASTER_CLEAR = 4000,
+    SLAVE_GREEN = 5000,
+    SLAVE_CLEAR = 4000,
+    AMBER = 1800,
+    RED_AMBER = 1000,
+    SLAVE_TIMEOUT = 10000 -- Slave flashes amber if no command for 10 seconds
 }
 
 -- WiFi Configuration (AP+STA mode for mesh)

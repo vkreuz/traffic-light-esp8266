@@ -13,10 +13,10 @@ local keepalive_timer = nil
 
 -- Unified control loop for both master and slave
 local control_loop = {
-    {master = "GREEN", slave = "RED", duration = config.TIMING.GREEN},
-    {master = "RED", slave = "RED", duration = config.TIMING.BOTH_RED},
-    {master = "RED", slave = "GREEN", duration = config.TIMING.RED},
-    {master = "RED", slave = "RED", duration = config.TIMING.BOTH_RED}
+    {master = "GREEN", slave = "RED", duration = config.TIMING.MASTER_GREEN},
+    {master = "RED", slave = "RED", duration = config.TIMING.MASTER_CLEAR},
+    {master = "RED", slave = "GREEN", duration = config.TIMING.SLAVE_GREEN},
+    {master = "RED", slave = "RED", duration = config.TIMING.SLAVE_CLEAR}
 }
 local control_index = 1
 
