@@ -4,7 +4,7 @@
 local config = {}
 
 -- Device mode: "MASTER" or "SLAVE"
-config.MODE = "MASTER"
+config.MODE = "SLAVE"
 
 -- LED configuration
 config.LEDS_PER_COLOR = 7
@@ -34,17 +34,21 @@ config.TIMING = {
     SLAVE_TIMEOUT = 10000 -- Slave flashes amber if no command for 10 seconds
 }
 
--- WiFi Configuration (AP+STA mode for mesh)
+-- WiFi Configuration
 config.WIFI = {
-    SSID = "semafor_mesh",
+    -- WiFi mode: "MESH" (AP+STA) or "STATION" (connect to existing AP)
+    MODE = "MESH",
+    SSID = "traffic_light",
     PASSWORD = "",  -- Empty password for open network
+    -- Use DHCP or static IP (STATION mode only, set USE_DHCP to true for DHCP)
+    USE_DHCP = false,
     -- Static IP configuration
     STATIC_IP = {
         MASTER = "192.168.4.1",
         SLAVE = "192.168.4.2"
     },
     NETMASK = "255.255.255.0",
-    GATEWAY = "192.168.4.1",
+    GATEWAY = "192.168.4.1", -- Router IP (needed for routing even on local network)
     -- Peer IP (who to send commands to / receive from)
     PEER_IP = {
         MASTER = "192.168.4.2", -- Master sends to slave

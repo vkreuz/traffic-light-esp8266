@@ -7,56 +7,78 @@ local udp_socket = nil
 local last_command_time = 0
 local command_callback = nil
 
--- Initialize WiFi in AP+STA mode with static IP
+-- Initialize WiFi in MESH or STATION mode
 function wifi_module.init()
-    print("Initializing WiFi...")
-    
+    print("Initializing WiFi in " .. config.WIFI.MODE .. " mode...")
+
     -- Initialize last command time
     last_command_time = tmr.time()
-    
-    -- Configure WiFi as AP+STA (use numeric constant)
-    wifi.setmode(wifi.STATIONAP)
-    
-    -- Configure AP
-    if config.WIFI.PASSWORD == "" then
-        -- Open network
-        wifi.ap.config({
-            ssid = config.WIFI.SSID,
-            auth = wifi.OPEN
+
+    if config.WIFI.MODE == "MESH" then
+        -- Configure WiFi as AP+STA (mesh network)
+        wifi.setmode(wifi.STATIONAP)
+
+        -- Configure AP
+        if config.WIFI.PASSWORD == "" then
+            -- Open network
+            wifi.ap.config({
+                ssid = config.WIFI.SSID,
+                auth = wifi.OPEN
+            })
+        else
+            -- Secured network
+            wifi.ap.config({
+                ssid = config.WIFI.SSID,
+                pwd = config.WIFI.PASSWORD,
+                auth = wifi.WPA_PSK
+            })
+        end
+
+        -- Configure static IP based on mode
+        local static_ip = config.MODE == "MASTER" and config.WIFI.STATIC_IP.MASTER or config.WIFI.STATIC_IP.SLAVE
+        wifi.sta.setip({
+            ip = static_ip,
+            netmask = config.WIFI.NETMASK,
+            gateway = config.WIFI.GATEWAY
         })
+
+        -- Connect to AP (mesh network)
+        if config.WIFI.PASSWORD == "" then
+            -- Open network
+            wifi.sta.config({
+                ssid = config.WIFI.SSID,
+                auto = true
+            })
+        else
+            -- Secured network
+            wifi.sta.config({
+                ssid = config.WIFI.SSID,
+                pwd = config.WIFI.PASSWORD,
+                auto = true
+            })
+        end
     else
-        -- Secured network
-        wifi.ap.config({
-            ssid = config.WIFI.SSID,
-            pwd = config.WIFI.PASSWORD,
-            auth = wifi.WPA_PSK
-        })
-    end
-    
-    -- Configure static IP based on mode
-    local static_ip = config.MODE == "MASTER" and config.WIFI.STATIC_IP.MASTER or config.WIFI.STATIC_IP.SLAVE
-    wifi.sta.setip({
-        ip = static_ip,
-        netmask = config.WIFI.NETMASK,
-        gateway = config.WIFI.GATEWAY
-    })
-    
-    -- Connect to AP (mesh network)
-    if config.WIFI.PASSWORD == "" then
-        -- Open network
+        -- Configure WiFi as Station only (connect to existing AP)
+        wifi.setmode(wifi.STATION)
+
+        -- Configure static IP if not using DHCP
+        if not config.WIFI.USE_DHCP then
+            local static_ip = config.MODE == "MASTER" and config.WIFI.STATIC_IP.MASTER or config.WIFI.STATIC_IP.SLAVE
+            wifi.sta.setip({
+                ip = static_ip,
+                netmask = config.WIFI.NETMASK,
+                gateway = config.WIFI.GATEWAY
+            })
+        end
+
+        -- Connect to AP
         wifi.sta.config({
             ssid = config.WIFI.SSID,
-            auto = true
-        })
-    else
-        -- Secured network
-        wifi.sta.config({
-            ssid = config.WIFI.SSID,
             pwd = config.WIFI.PASSWORD,
             auto = true
         })
     end
-    
+
     -- Wait for connection
     local connection_timer = tmr:create()
     connection_timer:alarm(1000, tmr.ALARM_AUTO, function()
@@ -64,7 +86,10 @@ function wifi_module.init()
             print("WiFi connected. IP: " .. wifi.sta.getip())
             connection_timer:stop()
             connection_timer = nil
-            wifi_module.setup_udp()
+            -- Wait a bit for routing to stabilize
+            tmr.create():alarm(2000, tmr.ALARM_SINGLE, function()
+                wifi_module.setup_udp()
+            end)
         else
             print("Connecting to WiFi...")
         end
@@ -74,7 +99,7 @@ end
 -- Setup UDP socket for communication
 function wifi_module.setup_udp()
     print("Setting up UDP socket...")
-    
+
     if config.MODE == "SLAVE" then
         -- Slave listens for commands using net.UDP
         udp_socket = net.createUDPSocket()
@@ -100,12 +125,19 @@ function wifi_module.send_command(command)
         print("Only master can send commands")
         return false
     end
-    
+
     -- Reuse existing UDP socket
     if udp_socket then
-        udp_socket:send(config.WIFI.PORT, config.WIFI.PEER_IP.MASTER, command)
-        print("Sent command: " .. command)
-        return true
+        local success, err = pcall(function()
+            udp_socket:send(config.WIFI.PORT, config.WIFI.PEER_IP.MASTER, command)
+        end)
+        if success then
+            print("Sent command: " .. command)
+            return true
+        else
+            print("Failed to send command: " .. tostring(err))
+            return false
+        end
     else
         print("UDP socket not initialized")
         return false
